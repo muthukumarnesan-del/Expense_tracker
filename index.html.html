@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Smart Expense Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#fff;color:#202124}
+header{text-align:center;padding:30px 16px;border-bottom:1px solid #eee}header h1{color:#2563eb;margin:0 0 8px}header p{color:#6b7280;margin:0}
+main{max-width:1100px;margin:auto;padding:24px}.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;margin-bottom:22px}
+.card{border:1px solid #e5e7eb;border-radius:13px;padding:20px;background:#fff;box-shadow:0 3px 12px rgba(0,0,0,.04);margin-bottom:22px}
+.summary .card{margin:0}.card h3{color:#555;font-size:16px;margin-top:0}.card h2{color:#2563eb}
+.total{border-left:5px solid #2563eb}form{display:flex;flex-direction:column;gap:12px;max-width:600px}
+label{font-weight:bold}input{padding:12px;border:1px solid #d1d5db;border-radius:8px;font-size:16px}
+button{border:0;border-radius:8px;padding:12px;background:#2563eb;color:white;font-size:16px;cursor:pointer}button:hover{background:#1d4ed8}
+.delete{background:#ef4444;padding:7px 10px;font-size:13px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:12px;border-bottom:1px solid #eee}th{background:#f9fafb}
+.advice p{background:#f0fdf4;padding:12px;border-radius:8px;color:#166534}.chart{max-width:650px}.empty{text-align:center;color:#777}
+@media(max-width:600px){main{padding:12px}header h1{font-size:25px}.table-wrap{overflow-x:auto}}
+</style>
+</head>
+<body>
+<header><h1>AI Smart Expense Tracker</h1><p>Manage your money smarter every day</p></header>
+<main>
+<section class="summary">
+<div class="card total"><h3>Total Monthly Expenses</h3><h2 id="total">₹0.00</h2></div>
+<div class="card"><h3>Food</h3><h2 id="food">₹0.00</h2></div>
+<div class="card"><h3>Travel</h3><h2 id="travel">₹0.00</h2></div>
+<div class="card"><h3>Shopping</h3><h2 id="shopping">₹0.00</h2></div>
+</section>
+<section class="card"><h2>Add New Expense</h2>
+<form id="expenseForm">
+<label for="name">Expense Name</label><input id="name" placeholder="Example: Pizza, Bus, Shirt" required>
+<label for="amount">Amount (₹)</label><input id="amount" type="number" step="0.01" min="0.01" placeholder="Enter amount" required>
+<label for="date">Date</label><input id="date" type="date" required>
+<button type="submit">Add Expense</button></form></section>
+<section class="card chart"><h2>Monthly Spending Graph</h2><canvas id="chart"></canvas></section>
+<section class="card advice"><h2>Smart Suggestions</h2><div id="suggestions"></div></section>
+<section class="card"><h2>Monthly Expense History</h2><div class="table-wrap"><table><thead><tr><th>Expense</th><th>Category</th><th>Amount</th><th>Date</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></section>
+</main>
+<script>
+const categories=["Food","Travel","Shopping","Entertainment","Other"];
+const keywords={Food:["food","pizza","burger","restaurant","lunch","dinner","coffee","grocery","snack"],Travel:["bus","train","taxi","uber","fuel","petrol","travel","metro"],Shopping:["shirt","shoe","shopping","dress","amazon","mall","purchase"],Entertainment:["movie","game","music","netflix","concert"]};
+function categorize(name){let n=name.toLowerCase();for(let c of ["Food","Travel","Shopping","Entertainment"])if(keywords[c].some(w=>n.includes(w)))return c;return "Other";}
+let expenses=JSON.parse(localStorage.getItem("expenseRecords")||"[]");
+document.getElementById("date").value=new Date().toISOString().slice(0,10);
+const ctx=document.getElementById("chart");let chart;
+document.getElementById("expenseForm").addEventListener("submit",e=>{e.preventDefault();expenses.push({id:Date.now(),name:document.getElementById("name").value.trim(),amount:Number(document.getElementById("amount").value),category:categorize(document.getElementById("name").value),date:document.getElementById("date").value});save();e.target.reset();document.getElementById("date").value=new Date().toISOString().slice(0,10);});
+function save(){localStorage.setItem("expenseRecords",JSON.stringify(expenses));render();}
+function render(){let month=new Date().toISOString().slice(0,7);let list=expenses.filter(x=>x.date.startsWith(month)).sort((a,b)=>b.date.localeCompare(a.date));let totals=Object.fromEntries(categories.map(c=>[c,0]));list.forEach(x=>totals[x.category]+=x.amount);
+document.getElementById("total").textContent=money(categories.reduce((s,c)=>s+totals[c],0));["Food","Travel","Shopping"].forEach(c=>document.getElementById(c.toLowerCase()).textContent=money(totals[c]));
+document.getElementById("rows").innerHTML=list.length?list.map(x=>`<tr><td>${escapeHtml(x.name)}</td><td>${x.category}</td><td>${money(x.amount)}</td><td>${x.date}</td><td><button class="delete" onclick="removeExpense(${x.id})">Delete</button></td></tr>`).join(""):`<tr><td colspan="5" class="empty">No expenses added this month.</td></tr>`;
+let adv=[];if(totals.Food>2000)adv.push("Your food expenses are high. Try cooking at home more often.");if(totals.Shopping>3000)adv.push("Reduce unnecessary shopping and plan purchases.");if(totals.Travel>2000)adv.push("Consider public transport to reduce travel costs.");if(!adv.length)adv.push("Good job! Track your expenses regularly to maintain your spending habits.");document.getElementById("suggestions").innerHTML=adv.map(a=>`<p>💡 ${a}</p>`).join("");
+if(chart)chart.destroy();chart=new Chart(ctx,{type:"doughnut",data:{labels:categories,datasets:[{data:categories.map(c=>totals[c]),backgroundColor:["#60a5fa","#34d399","#fbbf24","#a78bfa","#fb7185"],borderColor:"#fff",borderWidth:2}]},options:{responsive:true,plugins:{legend:{position:"bottom"}}}});
+}
+function removeExpense(id){expenses=expenses.filter(x=>x.id!==id);save();}
+function money(n){return "₹"+Number(n).toFixed(2);}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+render();
+</script>
+</body>
+</html>
